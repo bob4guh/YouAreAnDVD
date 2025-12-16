@@ -1,0 +1,118 @@
+<!doctype html>
+<html>
+<head>
+  <title>dvd</title>
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      display: flex;
+      gap: 20px;
+      align-items: center;
+      justify-content: center;
+      background: black;
+      font-family: "Comic Sans MS", cursive;
+    }
+    button {
+      font-size: 32px;
+      padding: 20px 40px;
+      cursor: pointer;
+    }
+    input { display: none; }
+  </style>
+</head>
+<body>
+  <button onclick="spawn()">clik 4 dvd</button>
+  <button id="clear" onclick="clearPNG()">clear dvd png</button>
+  <input type="file" id="file" accept="image/png">
+
+<script>
+const channel = new BroadcastChannel("dvd-channel");
+const id = Math.random().toString(36).slice(2);
+
+let imgData = localStorage.getItem("dvd-png") || null;
+const clearBtn = document.getElementById("clear");
+
+clearBtn.style.display = imgData ? "block" : "none";
+
+function clearPNG() {
+  localStorage.removeItem("dvd-png");
+  location.reload();
+}
+
+function spawn() {
+  if (!imgData) {
+    document.getElementById("file").click();
+    document.getElementById("file").onchange = e => {
+      const r = new FileReader();
+      r.onload = () => {
+        imgData = r.result;
+        localStorage.setItem("dvd-png", imgData);
+        openDVD();
+      };
+      r.readAsDataURL(e.target.files[0]);
+    };
+  } else {
+    openDVD();
+  }
+}
+
+function openDVD() {
+  const w = 220, h = 140;
+  let x = Math.random()*300, y = Math.random()*300;
+  let vx = (Math.random()>.5?1:-1)*3;
+  let vy = (Math.random()>.5?1:-1)*3;
+
+  const win = window.open("", "", `width=${w},height=${h}`);
+
+  win.document.write(`
+    <style>
+      html,body{margin:0;background:black;overflow:hidden}
+      img{width:100%;height:100%;
+        filter:blur(.5px) drop-shadow(0 0 8px #4cf)}
+      .scan{position:fixed;inset:0;
+        background:repeating-linear-gradient(
+          to bottom,rgba(0,0,0,.25),
+          rgba(0,0,0,.25) 1px,transparent 2px)}
+    </style>
+    <img src="${imgData}">
+    <div class="scan"></div>
+    <script>
+      let last = Date.now();
+      addEventListener("message", e=>{
+        if(e.data==="beat") last=Date.now();
+      });
+      setInterval(()=>{
+        if(Date.now()-last>1500) close();
+      },500);
+    <\/script>
+  `);
+
+  function tick() {
+    const sw = screen.availWidth;
+    const sh = screen.availHeight;
+
+    x += vx; y += vy;
+    if (x<=0||x+w>=sw) vx*=-1;
+    if (y<=0||y+h>=sh) vy*=-1;
+
+    channel.postMessage({ id, x, y, w, h });
+    win.postMessage("beat","*");
+    win.moveTo(x, y);
+
+    requestAnimationFrame(tick);
+  }
+
+  channel.onmessage = e => {
+    const o = e.data;
+    if (!o || o.id === id) return;
+    if (x<o.x+o.w && x+w>o.x && y<o.y+o.h && y+h>o.y) {
+      vx*=-1; vy*=-1;
+    }
+  };
+
+  tick();
+}
+</script>
+</body>
+</html>
